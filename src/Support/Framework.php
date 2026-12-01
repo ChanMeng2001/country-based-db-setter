@@ -69,4 +69,14 @@ class Framework
     {
         return static::isAtLeast(11);
     }
+
+    /**
+     * Laravel 11+ resolves Artisan queue commands by class name
+     * (e.g. WorkCommand::class). Lumen / older Laravel still use
+     * string bindings like "command.queue.work".
+     */
+    public static function usesClassBasedQueueCommands(): bool
+    {
+        return ! static::isLumen() && static::isAtLeast(11);
+    }
 }

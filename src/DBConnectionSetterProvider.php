@@ -2,6 +2,8 @@
 
 namespace Karu\DBConnectionSetter;
 
+use Illuminate\Queue\Console\RetryCommand;
+use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Support\ServiceProvider;
 use Karu\DBConnectionSetter\Console\ClearCache;
 use Karu\DBConnectionSetter\Console\CustomMigration;
@@ -13,6 +15,7 @@ use Karu\DBConnectionSetter\Console\PermisionAssignRoleAll;
 use Karu\DBConnectionSetter\Console\PermisionCreate;
 use Karu\DBConnectionSetter\Console\PermisionCreateDefaultRole;
 use Karu\DBConnectionSetter\Console\PermisionCreateRole;
+use Karu\DBConnectionSetter\Queue\DBConnector;
 use Karu\DBConnectionSetter\Queue\DBQueueServiceProvider;
 use Karu\DBConnectionSetter\Support\Framework;
 
@@ -39,17 +42,9 @@ class DBConnectionSetterProvider extends ServiceProvider
             }
         );
 
-        $this->app->extend('command.queue.work', function () {
-            return new CustomQueueWork(app('queue.worker'), app('cache.store'));
-        });
-
-        $this->app->extend('command.queue.retry', function () {
-            return new CustomQueueRetry(app('queue.worker'), app('cache.store'));
-        });
-
-        $this->app->singleton('queue', function () {
-            return $this->app->loadComponent('queue', DBQueueServiceProvider::class, 'queue');
-        });
+        $this->registerQueueWorkCommand();
+        $this->registerQueueRetryCommand();
+        $this->registerQueueManager();
 
         $this->commands(
             'command.migrate-all',
@@ -157,6 +152,94 @@ class DBConnectionSetterProvider extends ServiceProvider
                 'database' => env('DB_AUTHENTICATION_DATABASE_MONGODB', 'admin'), // required with Mongo 3+
             ],
         ]]);
+    }
+
+    /**
+     * Lumen / older Laravel: string key "command.queue.work".
+     * Laravel 11+: resolve WorkCommand by class name.
+     *
+     * WorkCommand is a deferred ConsoleSupportServiceProvider service.
+     * A plain singleton() bind gets overwritten when that provider loads on
+     * first make(). Use extend() so CustomQueueWork still wins after resolve.
+     */
+    protected function registerQueueWorkCommand()
+    {
+        $factory = function ($app) {
+            return new CustomQueueWork($app['queue.worker'], $app['cache.store']);
+        };
+
+        if (Framework::isLumen() || ! Framework::usesClassBasedQueueCommands()) {
+            $this->app->extend('command.queue.work', function () use ($factory) {
+                return $factory($this->app);
+            });
+
+            return;
+        }
+
+        $this->app->extend(WorkCommand::class, function ($command, $app) use ($factory) {
+            if ($command instanceof CustomQueueWork) {
+                return $command;
+            }
+
+            return $factory($app);
+        });
+
+        if ($this->app->bound('command.queue.work')) {
+            $this->app->extend('command.queue.work', function () use ($factory) {
+                return $factory($this->app);
+            });
+        }
+    }
+
+    /**
+     * Same Lumen string vs Laravel class split as queue:work.
+     * RetryCommand itself does not take worker/cache; keep the existing
+     * CustomQueueRetry constructor for Lumen string extend compatibility.
+     */
+    protected function registerQueueRetryCommand()
+    {
+        if (Framework::isLumen() || ! Framework::usesClassBasedQueueCommands()) {
+            $this->app->extend('command.queue.retry', function () {
+                return new CustomQueueRetry(app('queue.worker'), app('cache.store'));
+            });
+
+            return;
+        }
+
+        $this->app->extend(RetryCommand::class, function ($command, $app) {
+            if ($command instanceof CustomQueueRetry) {
+                return $command;
+            }
+
+            return new CustomQueueRetry;
+        });
+
+        if ($this->app->bound('command.queue.retry')) {
+            $this->app->extend('command.queue.retry', function () {
+                return new CustomQueueRetry;
+            });
+        }
+    }
+
+    /**
+     * Lumen replaces the queue component via loadComponent.
+     * Laravel keeps the framework QueueManager and only swaps the database connector.
+     */
+    protected function registerQueueManager()
+    {
+        if (Framework::isLumen()) {
+            $this->app->singleton('queue', function () {
+                return $this->app->loadComponent('queue', DBQueueServiceProvider::class, 'queue');
+            });
+
+            return;
+        }
+
+        $this->callAfterResolving('queue', function ($manager) {
+            $manager->addConnector('database', function () {
+                return new DBConnector($this->app['db']);
+            });
+        });
     }
 }
 
