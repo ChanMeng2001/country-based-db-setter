@@ -21,10 +21,7 @@ class CustomSeedModern extends SeedCommand
         parent::__construct(app('db'));
     }
 
-    /**
-     * @return void
-     */
-    protected function configure()
+    protected function configure(): void
     {
         parent::configure();
 

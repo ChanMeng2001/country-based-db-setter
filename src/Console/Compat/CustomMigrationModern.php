@@ -23,10 +23,7 @@ class CustomMigrationModern extends MigrateCommand
         parent::__construct(app('migrator'), app('events'));
     }
 
-    /**
-     * @return void
-     */
-    protected function configure()
+    protected function configure(): void
     {
         parent::configure();
 
