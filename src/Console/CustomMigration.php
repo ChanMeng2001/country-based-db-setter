@@ -9,8 +9,14 @@ class CustomMigration extends MigrateCommand
 
     private $_country;
 
+    /**
+     * Fallback signature for old Laravel versions whose MigrateCommand has no
+     * $signature. On newer versions the parent's signature is inherited in the
+     * constructor, so options added upstream (e.g. --graceful, --schema-only)
+     * are always available to parent::handle().
+     */
     protected $signature = 'migrate-all {--force : Force the operation to run when in production}
-                {--country= : Run migration for provided country}                
+                {--country= : Run migration for provided country}
                 {--database= : The database connection to use}
                 {--path= : The path to the migrations files to be executed}
                 {--realpath : Indicate any provided migration file paths are pre-resolved absolute paths}
@@ -28,6 +34,13 @@ class CustomMigration extends MigrateCommand
 
     public function __construct()
     {
+        $parentSignature = (new \ReflectionClass(MigrateCommand::class))->getDefaultProperties()['signature'] ?? null;
+
+        if (is_string($parentSignature) && preg_match('/^\s*migrate\s/', $parentSignature)) {
+            $this->signature = preg_replace('/^\s*migrate\s/', 'migrate-all ', $parentSignature, 1)
+                ." {--country= : Run migration for provided country}";
+        }
+
         parent::__construct(app('migrator'), app('events'));
     }
 
@@ -39,17 +52,21 @@ class CustomMigration extends MigrateCommand
             $countries = DBConnectionHelper::countryListing();
         }
 
+        $exitCode = 0;
+
         foreach( $countries as $key => $country ){
             if( DBConnectionHelper::checkDBExists($country->country_code) ){
                 $this->_country = $country->country_code;
 
-                parent::handle();
+                $result = parent::handle();
+
+                if( is_int($result) && $result !== 0 ){
+                    $exitCode = $result;
+                }
             }
         }
 
-
-
-
+        return $exitCode;
     }
 
     /**
