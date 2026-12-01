@@ -2,69 +2,28 @@
 
 namespace Karu\DBConnectionSetter\Console;
 
-use DBConnectionHelper;
 use Illuminate\Database\Console\Seeds\SeedCommand;
-use Symfony\Component\Console\Input\InputOption;
+use Karu\DBConnectionSetter\Console\Compat\CustomSeedLegacy;
+use Karu\DBConnectionSetter\Console\Compat\CustomSeedModern;
+use Karu\DBConnectionSetter\Support\Framework;
 
-class CustomSeed extends SeedCommand
+/**
+ * Factory entry point for db:seed-all.
+ *
+ * Resolves Legacy ($name + getOptions) vs Modern (inherit parent signature)
+ * based on the host Illuminate major version.
+ */
+class CustomSeed
 {
-
-    private $_country;
-
-    protected $name = 'db:seed-all';
-
     /**
-     * The console command description.
-     *
-     * @var string
+     * @return SeedCommand
      */
-    protected $description = 'Seed all database with records';
-
-
-    public function __construct()
+    public static function make()
     {
-        parent::__construct(app('db'));
-    }
-
-    public function handle()
-    {
-        if( $this->option('country') ){
-            $countries = DBConnectionHelper::countryListing()->where('country_code', $this->option('country'));
-        }else{
-            $countries = DBConnectionHelper::countryListing();
+        if (Framework::usesModernSeedCommand()) {
+            return new CustomSeedModern;
         }
 
-        foreach( $countries as $key => $country ){
-
-            $this->error("Seed for country database : $country->country_code");
-
-            if( DBConnectionHelper::checkDBExists($country->country_code) ){
-                $this->_country = $country->country_code;
-
-                parent::handle();
-            }
-        }
-    }
-
-    protected function getDatabase()
-    {
-        DBConnectionHelper::setDBConnection($this->_country);
-
-        dump('Database Connection : '. config('database.connections.currentHost.database'));
-
-        return 'currentHost';
-    }
-
-    protected function getOptions()
-    {
-        return [
-            ['class', null, InputOption::VALUE_OPTIONAL, 'The class name of the root seeder', 'DatabaseSeeder'],
-
-            ['database', null, InputOption::VALUE_OPTIONAL, 'The database connection to seed'],
-
-            ['force', null, InputOption::VALUE_NONE, 'Force the operation to run when in production'],
-
-            ['country', null, InputOption::VALUE_OPTIONAL, 'Run seed for provided country'],
-        ];
+        return new CustomSeedLegacy;
     }
 }

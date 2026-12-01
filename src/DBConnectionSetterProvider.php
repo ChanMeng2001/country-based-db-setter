@@ -3,7 +3,6 @@
 namespace Karu\DBConnectionSetter;
 
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
 use Karu\DBConnectionSetter\Console\ClearCache;
 use Karu\DBConnectionSetter\Console\CustomMigration;
 use Karu\DBConnectionSetter\Console\CustomQueueRetry;
@@ -15,6 +14,7 @@ use Karu\DBConnectionSetter\Console\PermisionCreate;
 use Karu\DBConnectionSetter\Console\PermisionCreateDefaultRole;
 use Karu\DBConnectionSetter\Console\PermisionCreateRole;
 use Karu\DBConnectionSetter\Queue\DBQueueServiceProvider;
+use Karu\DBConnectionSetter\Support\Framework;
 
 class DBConnectionSetterProvider extends ServiceProvider
 {
@@ -28,14 +28,14 @@ class DBConnectionSetterProvider extends ServiceProvider
         $this->app->singleton(
             'command.migrate-all',
             function ($app) {
-                return new CustomMigration();
+                return CustomMigration::make();
             }
         );
 
         $this->app->singleton(
             'command.db.seed-all',
             function ($app) {
-                return new CustomSeed();
+                return CustomSeed::make();
             }
         );
 
@@ -116,7 +116,7 @@ class DBConnectionSetterProvider extends ServiceProvider
      */
     public function boot()
     {
-        if ($this->isLumen()) {
+        if (Framework::isLumen()) {
             require_once 'laravel_helper.php';
         }
 
@@ -158,16 +158,5 @@ class DBConnectionSetterProvider extends ServiceProvider
             ],
         ]]);
     }
-
-
-
-    /**
-     * Check if app uses Lumen.
-     *
-     * @return bool
-     */
-    protected function isLumen()
-    {
-        return Str::contains($this->app->version(), 'Lumen');
-    }
 }
+
