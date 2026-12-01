@@ -1,28 +1,14 @@
 <?php
 
 namespace Karu\DBConnectionSetter\Console;
-use Illuminate\Database\Console\Migrations\MigrateCommand;
+
 use DBConnectionHelper;
+use Illuminate\Database\Console\Migrations\MigrateCommand;
+use Symfony\Component\Console\Input\InputOption;
 
 class CustomMigration extends MigrateCommand
 {
-
     private $_country;
-
-    /**
-     * Fallback signature for old Laravel versions whose MigrateCommand has no
-     * $signature. On newer versions the parent's signature is inherited in the
-     * constructor, so options added upstream (e.g. --graceful, --schema-only)
-     * are always available to parent::handle().
-     */
-    protected $signature = 'migrate-all {--force : Force the operation to run when in production}
-                {--country= : Run migration for provided country}
-                {--database= : The database connection to use}
-                {--path= : The path to the migrations files to be executed}
-                {--realpath : Indicate any provided migration file paths are pre-resolved absolute paths}
-                {--pretend : Dump the SQL queries that would be run}
-                {--seed : Indicates if the seed task should be re-run}
-                {--step : Force the migrations to be run so they can be rolled back individually}';
 
     /**
      * The console command description.
@@ -31,36 +17,54 @@ class CustomMigration extends MigrateCommand
      */
     protected $description = 'Run the database migrations';
 
-
     public function __construct()
     {
-        $parentSignature = (new \ReflectionClass(MigrateCommand::class))->getDefaultProperties()['signature'] ?? null;
-
-        if (is_string($parentSignature) && preg_match('/^\s*migrate\s/', $parentSignature)) {
-            $this->signature = preg_replace('/^\s*migrate\s/', 'migrate-all ', $parentSignature, 1)
-                ." {--country= : Run migration for provided country}";
-        }
-
+        // Do not declare/override $signature here. Inheriting MigrateCommand's
+        // signature keeps options Laravel adds over time (--graceful,
+        // --schema-only, --seeder, etc.) available to parent::handle().
         parent::__construct(app('migrator'), app('events'));
+    }
+
+    /**
+     * Rename the inherited "migrate" command and append --country after the
+     * parent definition is built (works for both $signature and legacy
+     * getOptions()-based MigrateCommand versions).
+     *
+     * @return void
+     */
+    protected function configure()
+    {
+        parent::configure();
+
+        $this->setName('migrate-all');
+
+        if (! $this->getDefinition()->hasOption('country')) {
+            $this->addOption(
+                'country',
+                null,
+                InputOption::VALUE_OPTIONAL,
+                'Run migration for provided country'
+            );
+        }
     }
 
     public function handle()
     {
-        if( $this->option('country') ){
+        if ($this->option('country')) {
             $countries = DBConnectionHelper::countryListing()->where('country_code', $this->option('country'));
-        }else{
+        } else {
             $countries = DBConnectionHelper::countryListing();
         }
 
         $exitCode = 0;
 
-        foreach( $countries as $key => $country ){
-            if( DBConnectionHelper::checkDBExists($country->country_code) ){
+        foreach ($countries as $key => $country) {
+            if (DBConnectionHelper::checkDBExists($country->country_code)) {
                 $this->_country = $country->country_code;
 
                 $result = parent::handle();
 
-                if( is_int($result) && $result !== 0 ){
+                if (is_int($result) && $result !== 0) {
                     $exitCode = $result;
                 }
             }
@@ -78,10 +82,9 @@ class CustomMigration extends MigrateCommand
     {
         DBConnectionHelper::setDBConnection($this->_country);
 
-        dump('Database Connection : '. config('database.connections.currentHost.database'));
+        dump('Database Connection : '.config('database.connections.currentHost.database'));
 
         if (! $this->migrator->repositoryExists()) {
-
             $this->call('migrate:install', array_filter([
                 '--database' => 'currentHost',
             ]));
