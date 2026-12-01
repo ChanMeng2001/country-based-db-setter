@@ -1,7 +1,7 @@
 {
     "name": "karunais13/country-based-db-setter",
     "description": "Set database based on country prefix for laravel",
-    "version": "v1.5.1",
+    "version": "v1.5.2",
     "type": "library",
     "license": "MIT",
     "authors": [
